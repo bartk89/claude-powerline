@@ -24,6 +24,8 @@ export interface GitSegmentConfig extends SegmentConfig {
   showStashCount?: boolean;
   showUpstream?: boolean;
   showRepoName?: boolean;
+  replaceDirectory?: boolean;
+  maxBranchLength?: number;
 }
 
 export interface UsageSegmentConfig extends SegmentConfig {
@@ -196,7 +198,12 @@ export class SegmentRenderer {
       parts.push(`[${gitInfo.operation}]`);
     }
 
-    parts.push(`${this.symbols.branch} ${gitInfo.branch}`);
+    let branchName = gitInfo.branch;
+    if (config?.maxBranchLength && branchName.length > config.maxBranchLength) {
+      branchName = branchName.substring(0, config.maxBranchLength - 1) + "…";
+    }
+
+    parts.push(`${this.symbols.branch} ${branchName}`);
 
     if (config?.showTag && gitInfo.tag) {
       parts.push(`${this.symbols.git_tag} ${gitInfo.tag}`);

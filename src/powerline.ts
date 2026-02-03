@@ -151,6 +151,22 @@ export class PowerlineRenderer {
       );
     }
 
+    // Pre-check if git should replace directory
+    const currentDir = hookData.workspace?.current_dir || hookData.cwd || "/";
+    const gitConfig = this.config.display.lines
+      .flatMap((line) => Object.entries(line.segments))
+      .find(([type, config]) => type === "git" && config?.enabled)?.[1] as GitSegmentConfig | undefined;
+
+    let gitReplacesDirectory = false;
+    if (gitConfig?.replaceDirectory) {
+      const gitInfo = await this.gitService.getGitInfo(
+        currentDir,
+        {},
+        hookData.workspace?.project_dir
+      );
+      gitReplacesDirectory = gitInfo !== null;
+    }
+
     const lines = await Promise.all(
       this.config.display.lines.map((lineConfig) =>
         this.renderLine(
@@ -160,7 +176,8 @@ export class PowerlineRenderer {
           blockInfo,
           todayInfo,
           contextInfo,
-          metricsInfo
+          metricsInfo,
+          gitReplacesDirectory
         )
       )
     );
@@ -180,12 +197,32 @@ export class PowerlineRenderer {
     const currentDir = hookData.workspace?.current_dir || hookData.cwd || "/";
     const terminalWidth = getTerminalWidth();
 
+    // Pre-check if git should replace directory
+    const gitConfig = this.config.display.lines
+      .flatMap((line) => Object.entries(line.segments))
+      .find(([type, config]) => type === "git" && config?.enabled)?.[1] as GitSegmentConfig | undefined;
+
+    let gitReplacesDirectory = false;
+    if (gitConfig?.replaceDirectory) {
+      const gitInfo = await this.gitService.getGitInfo(
+        currentDir,
+        {},
+        hookData.workspace?.project_dir
+      );
+      gitReplacesDirectory = gitInfo !== null;
+    }
+
     const outputLines: string[] = [];
 
     for (const lineConfig of this.config.display.lines) {
       const segments = Object.entries(lineConfig.segments)
         .filter(
-          ([_, config]: [string, AnySegmentConfig | undefined]) => config?.enabled
+          ([type, config]: [string, AnySegmentConfig | undefined]) => {
+            if (!config?.enabled) return false;
+            // Skip directory if git replaces it
+            if (type === "directory" && gitReplacesDirectory) return false;
+            return true;
+          }
         )
         .map(([type, config]: [string, AnySegmentConfig]) => ({ type, config }));
 
@@ -297,14 +334,19 @@ export class PowerlineRenderer {
     blockInfo: BlockInfo | null,
     todayInfo: TodayInfo | null,
     contextInfo: ContextInfo | null,
-    metricsInfo: MetricsInfo | null
+    metricsInfo: MetricsInfo | null,
+    gitReplacesDirectory = false
   ): Promise<string> {
     const colors = this.getThemeColors();
     const currentDir = hookData.workspace?.current_dir || hookData.cwd || "/";
 
     const segments = Object.entries(lineConfig.segments)
       .filter(
-        ([_, config]: [string, AnySegmentConfig | undefined]) => config?.enabled
+        ([type, config]: [string, AnySegmentConfig | undefined]) => {
+          if (!config?.enabled) return false;
+          if (type === "directory" && gitReplacesDirectory) return false;
+          return true;
+        }
       )
       .map(([type, config]: [string, AnySegmentConfig]) => ({ type, config }));
 
